@@ -1,0 +1,390 @@
+import axios from "axios";
+import { useUserStore } from "@/store/userStore";
+
+// Google Maps API Key - Uses environment variable with fallback for production build stability
+const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_MAP_API_KEY || "AIzaSyAyZzkYVI7m2XPsy8yVUVhTTQapJAX59EM";
+
+/**
+ * Checks if a string looks like a Google Plus Code.
+ * Plus codes typical pattern: P8MH+P3C or P8MH+P3C Davao City
+ */
+export const isPlusCode = (address: string): boolean => {
+    if (!address) return false;
+    // Look for the '+' sign which is characteristic of plus codes
+    // Also check if the part before effectively looks like a code (alphanumeric, no spaces)
+    const plusIndex = address.indexOf('+');
+    if (plusIndex === -1) return false;
+
+    // If '+' is present, we check if it's likely a plus code
+    // Standard format is 4-8 chars + 2-3 chars
+    const parts = address.split(' ');
+    const codePart = parts[0]; // Usually the first part is the code
+    return codePart.includes('+');
+};
+
+export const getLatLong = async (placeId: string) => {
+    try {
+        const response = await axios.get("https://maps.googleapis.com/maps/api/place/details/json", {
+            params: {
+                placeid: placeId,
+                key: GOOGLE_MAPS_API_KEY,
+            },
+        });
+        const data = response.data;
+        if (data.status === 'OK' && data.result) {
+            const location = data.result.geometry.location;
+            const address = data.result.formatted_address;
+
+            return {
+                latitude: location.lat,
+                longitude: location.lng,
+                address: address,
+            };
+        } else {
+            throw new Error('Unable to fetch location details');
+        }
+    } catch (error) {
+        throw new Error('Unable to fetch location details');
+    }
+}
+
+// Simple in-memory cache for geocoding results
+const geocodeCache: Record<string, { address: string, timestamp: number }> = {};
+
+// Cache expiration time: 1 hour
+const CACHE_EXPIRATION = 60 * 60 * 1000;
+
+// Round coordinates to reduce API calls for very similar locations
+const roundCoordinates = (coord: number): number => {
+    // Round to 5 decimal places (about 1.1 meters precision)
+    return Math.round(coord * 100000) / 100000;
+};
+
+export const reverseGeocode = async (latitude: number, longitude: number) => {
+    if (!latitude || !longitude) {
+        console.log('Invalid coordinates for reverse geocoding');
+        return "";
+    }
+
+    // Round coordinates to reduce unnecessary API calls
+    const roundedLat = roundCoordinates(latitude);
+    const roundedLng = roundCoordinates(longitude);
+
+    // Create cache key
+    const cacheKey = `${roundedLat},${roundedLng}`;
+
+    // Check cache first
+    const now = Date.now();
+    if (geocodeCache[cacheKey] && (now - geocodeCache[cacheKey].timestamp) < CACHE_EXPIRATION) {
+        console.log(`Using cached address for: ${roundedLat}, ${roundedLng}`);
+        return geocodeCache[cacheKey].address;
+    }
+
+    try {
+        console.log(`Reverse geocoding for: ${roundedLat}, ${roundedLng}`);
+        const response = await axios.get(
+            `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_MAPS_API_KEY}`,
+            { timeout: 10000 } // 10 second timeout
+        );
+
+        if (response.data.status === 'OK' && response.data.results && response.data.results.length > 0) {
+            const results = response.data.results;
+
+            // Priority types that are usually human-readable
+            const priorityTypes = ['street_address', 'route', 'neighborhood', 'establishment', 'point_of_interest'];
+
+            // Find the best human-readable address
+            let bestAddress = results[0].formatted_address;
+            let foundBetter = false;
+
+            // First pass: look for high-priority human-readable types
+            for (const result of results) {
+                const hasPriorityType = result.types?.some((type: string) => priorityTypes.includes(type));
+                const plusCode = isPlusCode(result.formatted_address) ||
+                    result.types?.includes('plus_code');
+
+                if (hasPriorityType && !plusCode) {
+                    bestAddress = result.formatted_address;
+                    foundBetter = true;
+                    break;
+                }
+            }
+
+            // Second pass: if no priority type found, just find anything that isn't a plus code
+            if (!foundBetter) {
+                for (const result of results) {
+                    const plusCode = isPlusCode(result.formatted_address) ||
+                        result.types?.includes('plus_code');
+
+                    if (!plusCode) {
+                        bestAddress = result.formatted_address;
+                        foundBetter = true;
+                        break;
+                    }
+                }
+            }
+
+            const address = bestAddress;
+
+            console.log(`Address found: ${address}`);
+
+            // Cache the result
+            geocodeCache[cacheKey] = {
+                address: address,
+                timestamp: now
+            };
+
+            return address;
+        } else {
+            console.log('Geocoding failed: ', response.data.status, response.data.error_message || 'No error message');
+            return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+        }
+    } catch (error) {
+        console.log('Error during reverse geocoding: ', error);
+        return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    }
+};
+
+function extractPlaceData(data: any) {
+    return data.map((item: any) => ({
+        place_id: item.place_id,
+        title: item.structured_formatting.main_text,
+        description: item.description
+    }));
+}
+
+export const getPlacesSuggestions = async (query: string) => {
+    const { location } = useUserStore.getState();
+    try {
+        const response = await axios.get(
+            `https://maps.googleapis.com/maps/api/place/autocomplete/json`, {
+            params: {
+                input: query,
+                location: `${location?.latitude},${location?.longitude}`,
+                radius: 50000,
+                components: 'country:PH',
+                key: GOOGLE_MAPS_API_KEY,
+            }
+        }
+        );
+        return extractPlaceData(response.data.predictions)
+
+    } catch (error) {
+        console.error('Error fetching autocomplete suggestions:', error);
+        return [];
+    }
+};
+
+export const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLon = (lon2 - lon1) * (Math.PI / 180);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+};
+
+// COMMENTED OUT: Payment/Fare - Driver handles pricing manually
+// export const calculateFare = (distance: number) => {
+//     const rateStructure = {
+//         // "Single Motorcycle": { minimumRate: 15, perKmRate: 2.5 }, // Commented out: Only using Tricycle
+//         "Tricycle": { minimumRate: 20, perKmRate: 2.8 },
+//         // "Cab": { minimumRate: 30, perKmRate: 3 }, // Commented out: Only using Tricycle
+//     };
+//
+//     const fareCalculation = (minimumRate: number, perKmRate: number) => {
+//         const calculatedFare = distance * perKmRate;
+//         return Math.max(calculatedFare, minimumRate);
+//     };
+//
+//     return {
+//         // "Single Motorcycle": fareCalculation(rateStructure["Single Motorcycle"].minimumRate, rateStructure["Single Motorcycle"].perKmRate), // Commented out: Only using Tricycle
+//         "Tricycle": fareCalculation(rateStructure["Tricycle"].minimumRate, rateStructure["Tricycle"].perKmRate),
+//         // "Cab": fareCalculation(rateStructure["Cab"].minimumRate, rateStructure["Cab"].perKmRate), // Commented out: Only using Tricycle
+//     };
+// }
+
+function quadraticBezierCurve(p1: any, p2: any, controlPoint: any, numPoints: any) {
+    const points = [];
+    const step = 1 / (numPoints - 1);
+
+    for (let t = 0; t <= 1; t += step) {
+        const x =
+            (1 - t) ** 2 * p1[0] +
+            2 * (1 - t) * t * controlPoint[0] +
+            t ** 2 * p2[0];
+        const y =
+            (1 - t) ** 2 * p1[1] +
+            2 * (1 - t) * t * controlPoint[1] +
+            t ** 2 * p2[1];
+        const coord = { latitude: x, longitude: y };
+        points.push(coord);
+    }
+
+    return points;
+}
+
+const calculateControlPoint = (p1: any, p2: any) => {
+    const d = Math.sqrt((p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2);
+    const scale = 1; // Scale factor to reduce bending
+    const h = d * scale; // Reduced distance from midpoint
+    const w = d / 2;
+    const x_m = (p1[0] + p2[0]) / 2;
+    const y_m = (p1[1] + p2[1]) / 2;
+
+    const x_c =
+        x_m +
+        ((h * (p2[1] - p1[1])) /
+            (2 * Math.sqrt((p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2))) *
+        (w / d);
+    const y_c =
+        y_m -
+        ((h * (p2[0] - p1[0])) /
+            (2 * Math.sqrt((p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2))) *
+        (w / d);
+
+    const controlPoint = [x_c, y_c];
+    return controlPoint;
+};
+
+export const getPoints = (places: any) => {
+    const p1 = [places[0].latitude, places[0].longitude];
+    const p2 = [places[1].latitude, places[1].longitude];
+    const controlPoint = calculateControlPoint(p1, p2);
+
+    return quadraticBezierCurve(p1, p2, controlPoint, 100);
+};
+
+export const vehicleIcons: Record<'Tricycle', { icon: any }> = {
+    // "Single Motorcycle": { icon: require('@/assets/icons/SingleMotorcycle-NoBG.png') }, // Commented out: Only using Tricycle
+    "Tricycle": { icon: require('@/assets/icons/Tricycle-NoBG.png') },
+    // "Cab": { icon: require('@/assets/icons/Car-NoBG.png') }, // Commented out: Only using Tricycle
+};
+
+// Calculate estimated travel time using Google Maps Distance Matrix API
+export const getEstimatedTravelTime = async (
+    originLat: number,
+    originLng: number,
+    destLat: number,
+    destLng: number,
+    vehicleType: 'Tricycle' = 'Tricycle' // Commented out: 'Single Motorcycle' | 'Cab'
+) => {
+    try {
+        // Use driving mode for all vehicles (only Tricycle is active)
+        const travelMode = 'driving'; // vehicleType === 'Single Motorcycle' ? 'driving' : 'driving';
+
+        const response = await axios.get(
+            'https://maps.googleapis.com/maps/api/distancematrix/json',
+            {
+                params: {
+                    origins: `${originLat},${originLng}`,
+                    destinations: `${destLat},${destLng}`,
+                    mode: travelMode,
+                    key: GOOGLE_MAPS_API_KEY,
+                },
+                timeout: 10000
+            }
+        );
+
+        if (response.data.status === 'OK' && response.data.rows[0]?.elements[0]?.status === 'OK') {
+            const element = response.data.rows[0].elements[0];
+            const durationInSeconds = element.duration.value;
+            const distanceInMeters = element.distance.value;
+
+            // Adjust duration based on vehicle type (only Tricycle is active)
+            let adjustedDuration = durationInSeconds;
+            // if (vehicleType === 'Single Motorcycle') { // Commented out: Only using Tricycle
+            //     adjustedDuration = Math.round(durationInSeconds * 0.85); // 15% faster
+            // } else 
+            if (vehicleType === 'Tricycle') {
+                adjustedDuration = Math.round(durationInSeconds * 1.1); // 10% slower
+            }
+
+            return {
+                durationInSeconds: adjustedDuration,
+                durationText: formatDuration(adjustedDuration),
+                distanceInMeters,
+                distanceText: element.distance.text,
+            };
+        } else {
+            throw new Error('Distance Matrix API returned no results');
+        }
+    } catch (error) {
+        console.log('Error fetching travel time from Google Maps:', error);
+        // Fallback to simple calculation based on distance
+        return calculateFallbackTravelTime(originLat, originLng, destLat, destLng, vehicleType);
+    }
+};
+
+// Fallback calculation when API fails
+const calculateFallbackTravelTime = (
+    originLat: number,
+    originLng: number,
+    destLat: number,
+    destLng: number,
+    vehicleType: 'Tricycle' // Commented out: 'Single Motorcycle' | 'Cab'
+) => {
+    const distanceKm = calculateDistance(originLat, originLng, destLat, destLng);
+    const distanceInMeters = distanceKm * 1000;
+
+    // Average speeds in km/h for different vehicle types in city traffic (only Tricycle is active)
+    const averageSpeeds = {
+        // 'Single Motorcycle': 30, // Commented out: Only using Tricycle
+        'Tricycle': 20,          // Slower, local roads
+        // 'Cab': 25,               // Commented out: Only using Tricycle
+    };
+
+    const speed = averageSpeeds[vehicleType];
+    const durationInHours = distanceKm / speed;
+    const durationInSeconds = Math.round(durationInHours * 3600);
+
+    return {
+        durationInSeconds,
+        durationText: formatDuration(durationInSeconds),
+        distanceInMeters,
+        distanceText: `${distanceKm.toFixed(1)} km`,
+    };
+};
+
+// Format duration in seconds to human-readable text
+const formatDuration = (seconds: number): string => {
+    if (seconds < 60) {
+        return '< 1 min';
+    }
+
+    const minutes = Math.round(seconds / 60);
+
+    if (minutes < 60) {
+        return `${minutes} min`;
+    }
+
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+
+    if (remainingMinutes === 0) {
+        return `${hours} hr`;
+    }
+
+    return `${hours} hr ${remainingMinutes} min`;
+};
+
+// Calculate estimated arrival time
+export const calculateArrivalTime = (durationInSeconds: number): string => {
+    const now = new Date();
+    const arrivalTime = new Date(now.getTime() + durationInSeconds * 1000);
+
+    // Format time as "h:mm am/pm"
+    let hours = arrivalTime.getHours();
+    const minutes = arrivalTime.getMinutes();
+    const ampm = hours >= 12 ? 'pm' : 'am';
+
+    hours = hours % 12;
+    hours = hours ? hours : 12; // Convert 0 to 12
+
+    const minutesStr = minutes < 10 ? `0${minutes}` : minutes;
+
+    return `${hours}:${minutesStr} ${ampm}`;
+};
