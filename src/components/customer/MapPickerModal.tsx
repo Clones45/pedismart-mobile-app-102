@@ -161,64 +161,43 @@ const MapPickerModal: FC<MapPickerModalProps> = ({
     );
   };
 
-  // Track if user is currently dragging the map
-  const isDraggingRef = useRef(false);
+  // Track the latest committed region so we can debounce rapid drags
   const lastRegionRef = useRef<any>(null);
-  
-  // This function will be called continuously during dragging
+
+  // Called continuously while the user is panning - show live feedback
   const handleRegionChange = useCallback(() => {
-    // Mark that user is currently dragging
-    isDraggingRef.current = true;
-    
-    // Show immediate feedback when user starts dragging
-    if (!isLoadingAddress) {
-      setAddress("Tap and drag to select location");
-    }
-  }, [isLoadingAddress]);
-  
-  // This function will be called when user stops dragging
+    setAddress("Drag to select location...");
+  }, []);
+
+  // Called once when the user lifts their finger / pan ends
   const handleRegionChangeComplete = useCallback(async (newRegion: any) => {
-    try {
-      // Store the latest region
-      lastRegionRef.current = newRegion;
-      setRegion(newRegion);
-      
-      // Clear any existing timeout
-      if (addressTimeoutRef.current) {
-        clearTimeout(addressTimeoutRef.current);
-      }
-      
-      // Only fetch address if we're not already loading one
-      if (!isLoadingAddress) {
-        setIsLoadingAddress(true);
-      }
-      
-      // Use a significant delay to allow user to finish dragging completely
-      addressTimeoutRef.current = setTimeout(async () => {
-        // Only proceed if this is still the latest region (user hasn't moved again)
-        if (lastRegionRef.current === newRegion && isDraggingRef.current) {
-          try {
-            console.log('Getting address for:', newRegion.latitude, newRegion.longitude);
-            const addressResult = await reverseGeocode(
-              newRegion?.latitude,
-              newRegion?.longitude
-            );
-            setAddress(addressResult || "Address not found");
-            // Mark dragging as complete
-            isDraggingRef.current = false;
-          } catch (error) {
-            console.error('Error getting address:', error);
-            setAddress("Unable to get address");
-          } finally {
-            setIsLoadingAddress(false);
-          }
-        }
-      }, 1500); // Significant delay to ensure user has finished dragging
-    } catch (error) {
-      console.error('Error in region change:', error);
-      setIsLoadingAddress(false);
+    // Store the region the user settled on
+    lastRegionRef.current = newRegion;
+    setRegion(newRegion);
+
+    // Debounce: clear any previous pending lookup
+    if (addressTimeoutRef.current) {
+      clearTimeout(addressTimeoutRef.current);
     }
-  }, [isLoadingAddress]);
+
+    setIsLoadingAddress(true);
+
+    addressTimeoutRef.current = setTimeout(async () => {
+      // Only resolve if the user hasn't moved again
+      if (lastRegionRef.current !== newRegion) return;
+      try {
+        const addressResult = await reverseGeocode(
+          newRegion.latitude,
+          newRegion.longitude
+        );
+        setAddress(addressResult || "Address not found");
+      } catch {
+        setAddress("Unable to get address");
+      } finally {
+        setIsLoadingAddress(false);
+      }
+    }, 800);
+  }, []);
 
   // handleRegionChange is now defined above with handleRegionChangeComplete
 
@@ -358,12 +337,7 @@ const MapPickerModal: FC<MapPickerModalProps> = ({
               <MapView
                 ref={mapRef}
                 style={{ flex: 1 }}
-                region={region ? {
-                  latitude: region.latitude,
-                  longitude: region.longitude,
-                  latitudeDelta: region.latitudeDelta || 0.01,
-                  longitudeDelta: region.longitudeDelta || 0.01,
-                } : {
+                initialRegion={region ?? {
                   latitude: location?.latitude ?? indiaIntialRegion?.latitude,
                   longitude: location?.longitude ?? indiaIntialRegion?.longitude,
                   latitudeDelta: 0.01,

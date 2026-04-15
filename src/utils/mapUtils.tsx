@@ -2,7 +2,7 @@ import axios from "axios";
 import { useUserStore } from "@/store/userStore";
 
 // Google Maps API Key - Uses environment variable with fallback for production build stability
-const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_MAP_API_KEY || "AIzaSyAyZzkYVI7m2XPsy8yVUVhTTQapJAX59EM";
+const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_MAP_API_KEY || "AIzaSyDUHFKNJiuL4sw0CdlUF-O2xVlaYeKwLpo";
 
 /**
  * Checks if a string looks like a Google Plus Code.
