@@ -22,15 +22,15 @@ const PassengerJoinRequestModal: React.FC<PassengerJoinRequestModalProps> = ({
   if (!passengerDetails) return null;
 
   const { address: pickupAddress } = useReverseGeocoding(
-    rideDetails?.joinerPickup?.latitude || rideDetails?.pickup?.latitude,
-    rideDetails?.joinerPickup?.longitude || rideDetails?.pickup?.longitude,
-    rideDetails?.joinerPickup?.address || rideDetails?.pickup?.address
+    rideDetails?.joinerPickup?.latitude,
+    rideDetails?.joinerPickup?.longitude,
+    rideDetails?.joinerPickup?.address
   );
 
   const { address: dropAddress } = useReverseGeocoding(
-    rideDetails?.joinerDrop?.latitude || rideDetails?.drop?.latitude,
-    rideDetails?.joinerDrop?.longitude || rideDetails?.drop?.longitude,
-    rideDetails?.joinerDrop?.address || rideDetails?.drop?.address
+    rideDetails?.joinerDrop?.latitude,
+    rideDetails?.joinerDrop?.longitude,
+    rideDetails?.joinerDrop?.address
   );
 
   return (
@@ -98,7 +98,7 @@ const PassengerJoinRequestModal: React.FC<PassengerJoinRequestModalProps> = ({
               <View style={{ flex: 1 }}>
                 <CustomText fontSize={10} fontFamily="Bold" style={{ color: '#4CAF50' }}>PICKUP</CustomText>
                 <CustomText fontSize={11} numberOfLines={2} style={styles.routeText}>
-                  {pickupAddress}
+                  {pickupAddress || 'Not specified'}
                 </CustomText>
               </View>
             </View>
@@ -108,7 +108,7 @@ const PassengerJoinRequestModal: React.FC<PassengerJoinRequestModalProps> = ({
               <View style={{ flex: 1 }}>
                 <CustomText fontSize={10} fontFamily="Bold" style={{ color: '#f44336' }}>DROP-OFF</CustomText>
                 <CustomText fontSize={11} numberOfLines={2} style={styles.routeText}>
-                  {dropAddress}
+                  {dropAddress || 'Not specified'}
                 </CustomText>
               </View>
             </View>
