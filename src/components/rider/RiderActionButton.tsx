@@ -200,9 +200,9 @@ const RiderActionButton: FC<{
         >
           {" "}
           {(closestTarget?.phone || ride?.customer?.phone) &&
-            (closestTarget?.phone || ride?.customer?.phone)?.slice(0, 5) +
+            String(closestTarget?.phone || ride?.customer?.phone)?.slice(0, 5) +
             " " +
-            (closestTarget?.phone || ride?.customer?.phone)?.slice(5)}
+            String(closestTarget?.phone || ride?.customer?.phone)?.slice(5)}
         </CustomText>
       </View>
 

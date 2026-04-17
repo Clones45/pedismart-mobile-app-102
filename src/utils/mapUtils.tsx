@@ -34,11 +34,18 @@ export const getLatLong = async (placeId: string) => {
         if (data.status === 'OK' && data.result) {
             const location = data.result.geometry.location;
             const address = data.result.formatted_address;
+            const name = data.result.name;
+
+            // Prepend the name if it exists and isn't already the start of the address
+            let finalAddress = address;
+            if (name && !address.startsWith(name)) {
+                finalAddress = `${name}, ${address}`;
+            }
 
             return {
                 latitude: location.lat,
                 longitude: location.lng,
-                address: address,
+                address: finalAddress,
             };
         } else {
             throw new Error('Unable to fetch location details');

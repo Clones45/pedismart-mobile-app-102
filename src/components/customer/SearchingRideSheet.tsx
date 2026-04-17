@@ -1,5 +1,5 @@
 import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
-import React, { FC } from "react";
+import React, { FC, useState, useEffect } from "react";
 import { useWS } from "@/service/WSProvider";
 import { rideStyles } from "@/styles/rideStyles";
 import { commonStyles } from "@/styles/commonStyles";
@@ -21,6 +21,27 @@ interface RideItem {
 
 const SearchingRideSheet: FC<{ item: RideItem }> = ({ item }) => {
   const { emit } = useWS();
+  
+  // 2-minute timer for finding a driver
+  const [targetTime] = useState(Date.now() + 120000); 
+  const [timeLeft, setTimeLeft] = useState(120);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.floor((targetTime - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        clearInterval(interval);
+        emit("cancelRide", item?._id);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [targetTime, item?._id, emit]);
+
+  // Format time (e.g., 01:59)
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+  const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
   return (
     <View>
@@ -40,7 +61,12 @@ const SearchingRideSheet: FC<{ item: RideItem }> = ({ item }) => {
           </View>
         </View>
 
-        <ActivityIndicator color="black" size="small" />
+        <View style={{ alignItems: 'flex-end' }}>
+          <CustomText fontFamily="Bold" fontSize={14} style={{ color: '#ff6b35', marginBottom: 4 }}>
+            {timeString}
+          </CustomText>
+          <ActivityIndicator color="black" size="small" />
+        </View>
       </View>
 
       <View style={{ padding: 10 }}>

@@ -28,22 +28,22 @@ interface RideCompletedSheetProps {
 }
 
 const RideCompletedSheet: FC<RideCompletedSheetProps> = ({ item, onNavigateHome, isDroppedPassenger = false }) => {
-  const [countdown, setCountdown] = useState(10);
-  // CRITICAL: Disable auto-navigation for dropped passengers
-  const [isAutoNavigating, setIsAutoNavigating] = useState(!isDroppedPassenger);
+  const [countdown, setCountdown] = useState(5);
+  // CRITICAL: Enable auto-navigation for everyone
+  const [isAutoNavigating, setIsAutoNavigating] = useState(true);
   const [ratingModalVisible, setRatingModalVisible] = useState(false);
 
   useEffect(() => {
-    // Only auto-navigate if NOT a dropped passenger
-    if (isAutoNavigating && countdown > 0 && !isDroppedPassenger) {
+    // Auto-navigate for everyone
+    if (isAutoNavigating && countdown > 0) {
       const timer = setTimeout(() => {
         setCountdown(countdown - 1);
       }, 1000);
       return () => clearTimeout(timer);
-    } else if (countdown === 0 && isAutoNavigating && !isDroppedPassenger) {
+    } else if (countdown === 0 && isAutoNavigating) {
       handleCleanupAndNavigate();
     }
-  }, [countdown, isAutoNavigating, isDroppedPassenger]);
+  }, [countdown, isAutoNavigating]);
 
   const handleCleanupAndNavigate = () => {
     console.log('🧹 Cleaning up socket listeners and navigating to home');

@@ -1,5 +1,5 @@
-import { View, Text, Image, TouchableOpacity } from "react-native";
-import React, { FC, useState } from "react";
+import { View, Text, Image, TouchableOpacity, Alert } from "react-native";
+import React, { FC, useState, useEffect } from "react";
 import { useWS } from "@/service/WSProvider";
 import { rideStyles } from "@/styles/rideStyles";
 import { commonStyles } from "@/styles/commonStyles";
@@ -9,6 +9,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { resetAndNavigate } from "@/utils/Helpers";
 import PassengerIndicator from "../shared/PassengerIndicator";
 import PassengerListModal from "../rider/PassengerListModal";
+import { requestEarlyStop } from "@/service/rideService";
 
 type VehicleType = "Tricycle"; // Commented out: "Single Motorcycle" | "Cab"
 
@@ -27,6 +28,28 @@ const LiveTrackingSheet: FC<{ item: RideItem }> = ({ item }) => {
   const { emit } = useWS();
   const [showPassengerModal, setShowPassengerModal] = useState(false);
   
+  // 2-minute timer for driver arrival
+  const [startTimer] = useState(Date.now() + 120000); 
+  const [timeLeft, setTimeLeft] = useState(120);
+
+  useEffect(() => {
+    if (item?.status !== "START") return;
+
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.floor((startTimer - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        clearInterval(interval);
+        emit("cancelRide", item?._id);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [startTimer, item?.status, item?._id, emit]);
+
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+  const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
   console.log('LiveTrackingSheet rendered with item:', item);
   console.log('Item status:', item?.status);
   console.log('Item OTP:', item?.otp);
@@ -49,6 +72,12 @@ const LiveTrackingSheet: FC<{ item: RideItem }> = ({ item }) => {
                 ? "RIDE IN PROGRESS..."
                 : "RIDE COMPLETED! 🎉"}
             </CustomText>
+
+            {item?.status === "START" && (
+              <CustomText fontFamily="Bold" fontSize={11} style={{ color: '#ff6b35', marginTop: 2 }}>
+                Arrival expected in: {timeString}
+              </CustomText>
+            )}
 
             {item?.status === "START" && item?.otp && (
               <View style={{ 
@@ -145,6 +174,35 @@ const LiveTrackingSheet: FC<{ item: RideItem }> = ({ item }) => {
         </TouchableOpacity>
       )}
 
+      {/* Early Drop Off Button - Moved up for visibility */}
+      <View style={[rideStyles.bottomButtonContainer, { marginTop: 10 }]}>
+        {(item?.status === "START" || item?.status === "ARRIVED") ? (
+          <TouchableOpacity
+            style={[rideStyles.cancelButton, { backgroundColor: '#ff9800' }]}
+            onPress={async () => {
+              Alert.alert(
+                "End Ride Early?",
+                "Are you sure you want to end this ride early and be dropped off here?",
+                [
+                  { text: "No", style: "cancel" },
+                  { 
+                    text: "Yes, Drop Me Off", 
+                    style: "destructive",
+                    onPress: async () => {
+                      const loc = (item as any)?.riderLocation || { latitude: (item as any)?.drop?.latitude || 0, longitude: (item as any)?.drop?.longitude || 0 };
+                      await requestEarlyStop(item?._id, loc);
+                      Alert.alert("Requested", "The rider has been notified of your early drop-off request.");
+                    }
+                  }
+                ]
+              );
+            }}
+          >
+            <CustomText style={[rideStyles.cancelButtonText, { color: '#fff', fontFamily: 'Bold' }]}>End Ride Early</CustomText>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
       <View style={{ padding: 10 }}>
         <CustomText fontFamily="SemiBold" fontSize={12}>
           Location Details
@@ -204,14 +262,17 @@ const LiveTrackingSheet: FC<{ item: RideItem }> = ({ item }) => {
       </View>
 
       <View style={rideStyles.bottomButtonContainer}>
-        <TouchableOpacity
-          style={rideStyles.cancelButton}
-          onPress={() => {
-            emit("cancelRide", item?._id);
-          }}
-        >
-          <CustomText style={rideStyles.cancelButtonText}>Cancel</CustomText>
-        </TouchableOpacity>
+        {item?.status !== "START" && item?.status !== "ARRIVED" && (
+          <TouchableOpacity
+            style={rideStyles.cancelButton}
+            onPress={() => {
+              emit("cancelRide", item?._id);
+            }}
+          >
+            <CustomText style={rideStyles.cancelButtonText}>Cancel</CustomText>
+          </TouchableOpacity>
+        )}
+
 
         <TouchableOpacity
           style={rideStyles.backButton2}

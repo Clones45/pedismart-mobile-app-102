@@ -70,6 +70,21 @@ export const getAvailableRidesForJoining = async () => {
   }
 };
 
+export const requestEarlyStop = async (rideId: string, location: { latitude: number; longitude: number }) => {
+  try {
+    const res = await api.post(`/ride/early-stop/${rideId}`, { location });
+    return res.data;
+  } catch (error: any) {
+    console.error("❌ Error requesting early stop:", error);
+    let errorMessage = "Failed to request early stop";
+    if (error.response) {
+      errorMessage = error.response.data?.message || errorMessage;
+    }
+    Alert.alert("Error", errorMessage);
+    return null;
+  }
+};
+
 // ============================================
 
 export const createRide = async (payload: {
@@ -207,9 +222,9 @@ export const acceptRideOffer = async (rideId: string) => {
   }
 };
 
-export const updateRideStatus = async (rideId: string, status: string, location?: { latitude: number; longitude: number; address?: string }, distanceTraveled?: number) => {
+export const updateRideStatus = async (rideId: string, status: string, location?: { latitude: number; longitude: number; address?: string }, distanceTraveled?: number, otp?: string) => {
   try {
-    const res = await api.patch(`/ride/update/${rideId}`, { status, location, distanceTraveled });
+    const res = await api.patch(`/ride/update/${rideId}`, { status, location, distanceTraveled, otp });
     return true;
   } catch (error: any) {
     Alert.alert("Oh! Dang there was an error");

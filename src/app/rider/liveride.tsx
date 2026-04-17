@@ -162,8 +162,8 @@ const LiveRide = () => {
       emit("approveJoinRequest", {
         rideId: joinRequest.rideId,
         passengerId: joinRequest.passenger.userId,
-        pickup: joinRequest.ride.joinerPickup,
-        drop: joinRequest.ride.joinerDrop
+        pickup: joinRequest.ride.pickup,
+        drop: joinRequest.ride.drop
       });
 
       // Close modal immediately - we'll get confirmation via socket
@@ -499,12 +499,14 @@ const LiveRide = () => {
           <RiderLiveTracking
             status={rideData?.status}
             drop={{
-              latitude: parseFloat(rideData?.drop.latitude),
-              longitude: parseFloat(rideData?.drop.longitude),
+              latitude: parseFloat(rideData?.drop?.latitude),
+              longitude: parseFloat(rideData?.drop?.longitude),
+              address: rideData?.drop?.address || 'Drop Point',
             }}
             pickup={{
-              latitude: parseFloat(rideData?.pickup.latitude),
-              longitude: parseFloat(rideData?.pickup.longitude),
+              latitude: parseFloat(rideData?.pickup?.latitude),
+              longitude: parseFloat(rideData?.pickup?.longitude),
+              address: rideData?.pickup?.address || 'Pickup Point',
             }}
             rider={{
               latitude: currentLocation?.latitude || location?.latitude,
@@ -673,17 +675,6 @@ const LiveRide = () => {
             return;
           }
 
-          const otpCorrect = otp === rideData?.otp;
-
-          sendAccuracyMetric(emit, "OTP_VALIDATION", otpCorrect, {
-            metric: "OTP_ACCURACY" // Thesis Metric
-          });
-
-          if (!otpCorrect) {
-            Alert.alert("Wrong OTP");
-            return;
-          }
-
           // THESIS: Capture Ground Truth location for Geospatial Integrity
           // This fixes the "Missing actual pickup location" bug
           const loc = currentLocation || location;
@@ -700,13 +691,15 @@ const LiveRide = () => {
           const isSuccess = await updateRideStatus(
             rideData?._id,
             "ARRIVED",
-            locationPayload // Passing location ensures server logs "Real Data"
+            locationPayload, // Passing location ensures server logs "Real Data"
+            0,
+            otp
           );
 
           if (isSuccess) {
             setOtpModalVisible(false);
           } else {
-            Alert.alert("Technical Error");
+            Alert.alert("Wrong OTP or Technical Error");
           }
         }}
       />

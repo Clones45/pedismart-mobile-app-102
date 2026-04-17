@@ -314,73 +314,77 @@ const MapPickerModal: FC<MapPickerModalProps> = ({
           />
         </View>
 
-        {text !== "" ? (
-          <FlatList
-            ListHeaderComponent={
-              <View>
-                {text.length > 4 ? null : (
-                  <Text style={{ marginHorizontal: 16 }}>
-                    Enter at least 4 characters to search
-                  </Text>
-                )}
-              </View>
-            }
-            data={locations}
-            renderItem={renderLocations}
-            keyExtractor={(item: any) => item.place_id}
-            initialNumToRender={5}
-            windowSize={5}
+        <View style={{ flex: 1, width: "100%", position: 'relative' }}>
+          <MapView
+            ref={mapRef}
+            style={{ flex: 1 }}
+            initialRegion={region ?? {
+              latitude: location?.latitude ?? indiaIntialRegion?.latitude,
+              longitude: location?.longitude ?? indiaIntialRegion?.longitude,
+              latitudeDelta: 0.01,
+              longitudeDelta: 0.01,
+            }}
+            showsMyLocationButton={false}
+            showsCompass={false}
+            showsIndoors={false}
+            showsIndoorLevelPicker={false}
+            showsTraffic={false}
+            showsScale={false}
+            showsBuildings={false}
+            showsPointsOfInterest={false}
+            customMapStyle={customMapStyle}
+            showsUserLocation={true}
+            scrollEnabled={true}
+            zoomEnabled={true}
+            pitchEnabled={false}
+            rotateEnabled={false}
+            onRegionChange={handleRegionChange}
+            onRegionChangeComplete={handleRegionChangeComplete}
           />
-        ) : (
-          <>
-            <View style={{ flex: 1, width: "100%" }}>
-              <MapView
-                ref={mapRef}
-                style={{ flex: 1 }}
-                initialRegion={region ?? {
-                  latitude: location?.latitude ?? indiaIntialRegion?.latitude,
-                  longitude: location?.longitude ?? indiaIntialRegion?.longitude,
-                  latitudeDelta: 0.01,
-                  longitudeDelta: 0.01,
-                }}
-                showsMyLocationButton={false}
-                showsCompass={false}
-                showsIndoors={false}
-                showsIndoorLevelPicker={false}
-                showsTraffic={false}
-                showsScale={false}
-                showsBuildings={false}
-                showsPointsOfInterest={false}
-                customMapStyle={customMapStyle}
-                showsUserLocation={true}
-                scrollEnabled={true}
-                zoomEnabled={true}
-                pitchEnabled={false}
-                rotateEnabled={false}
-                onRegionChange={handleRegionChange}
-                onRegionChangeComplete={handleRegionChangeComplete}
+          <View style={mapStyles.centerMarkerContainer} pointerEvents="none">
+            <Image
+              source={
+                title == "drop"
+                  ? require("@/assets/icons/drop_marker.png")
+                  : require("@/assets/icons/marker.png")
+              }
+              style={mapStyles.marker}
+            />
+          </View>
+          <TouchableOpacity
+            style={mapStyles.gpsButton}
+            onPress={handleGpsButtonPress}
+          >
+            <MaterialCommunityIcons
+              name="crosshairs-gps"
+              size={RFValue(16)}
+              color="#3C75BE"
+            />
+          </TouchableOpacity>
+
+          {/* Search Results Overlay */}
+          {text !== "" && (
+            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'white', zIndex: 10 }}>
+              <FlatList
+                ListHeaderComponent={
+                  <View>
+                    {text.length > 4 ? null : (
+                      <Text style={{ marginHorizontal: 16, marginTop: 10, color: '#666' }}>
+                        Enter at least 4 characters to search
+                      </Text>
+                    )}
+                  </View>
+                }
+                data={locations}
+                renderItem={renderLocations}
+                keyExtractor={(item: any) => item.place_id}
+                initialNumToRender={5}
+                windowSize={5}
+                keyboardShouldPersistTaps="handled"
               />
-              <View style={mapStyles.centerMarkerContainer}>
-                <Image
-                  source={
-                    title == "drop"
-                      ? require("@/assets/icons/drop_marker.png")
-                      : require("@/assets/icons/marker.png")
-                  }
-                  style={mapStyles.marker}
-                />
-              </View>
-              <TouchableOpacity
-                style={mapStyles.gpsButton}
-                onPress={handleGpsButtonPress}
-              >
-                <MaterialCommunityIcons
-                  name="crosshairs-gps"
-                  size={RFValue(16)}
-                  color="#3C75BE"
-                />
-              </TouchableOpacity>
             </View>
+          )}
+        </View>
 
             <View style={modalStyles?.footerContainer}>
               <Text style={modalStyles.addressText} numberOfLines={2}>
@@ -446,8 +450,6 @@ const MapPickerModal: FC<MapPickerModalProps> = ({
                 </TouchableOpacity>
               </View>
             </View>
-          </>
-        )}
       </View>
     </Modal>
   );

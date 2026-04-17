@@ -23,7 +23,7 @@ import { resetAndNavigate } from "@/utils/Helpers";
 import { useUserStore } from "@/store/userStore";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const androidHeights = [screenHeight * 0.12, screenHeight * 0.42];
+const androidHeights = [screenHeight * 0.12, screenHeight * 0.55];
 const iosHeights = [screenHeight * 0.2, screenHeight * 0.5];
 
 const LiveRide = () => {
@@ -165,7 +165,8 @@ const LiveRide = () => {
           if (currentPassenger && currentPassenger.status === 'DROPPED') {
             console.log('🏁 Passenger is DROPPED in update - maintaining complete screen');
             isDroppedPassenger.current = true;
-            return; // Don't update, keep complete screen
+            setRideData({ ...data, status: 'COMPLETED' });
+            return;
           }
         }
 
@@ -191,7 +192,8 @@ const LiveRide = () => {
           if (currentPassenger && currentPassenger.status === 'DROPPED') {
             console.log('🏁 Passenger is DROPPED in update - maintaining complete screen');
             isDroppedPassenger.current = true;
-            return; // Don't update, keep complete screen
+            setRideData({ ...data, status: 'COMPLETED' });
+            return;
           }
         }
 
@@ -465,9 +467,15 @@ const LiveRide = () => {
   // Auto-navigate to home when ride status becomes COMPLETED or CANCELLED
   useEffect(() => {
     if (rideData?.status === "COMPLETED") {
-      console.log('✅ Ride completed - leaving ride room');
+      console.log('✅ Ride completed - setting up auto-navigation timer');
       // Leave the ride room to stop receiving updates
       emit("leaveRide", id);
+      
+      navigationTimerRef.current = setTimeout(() => {
+        console.log('Auto-navigating to home after ride completion');
+        cleanupAndNavigateHome();
+      }, 5000); // 5 seconds delay
+
     } else if (rideData?.status === "CANCELLED") {
       console.log('❌ Ride canceled - setting up auto-navigation timer');
       // Leave the ride room to stop receiving updates
@@ -476,14 +484,14 @@ const LiveRide = () => {
         console.log('Auto-navigating to home after ride cancellation');
         cleanupAndNavigateHome();
       }, 5000); // 5 seconds delay
-
-      return () => {
-        if (navigationTimerRef.current) {
-          clearTimeout(navigationTimerRef.current);
-          navigationTimerRef.current = null;
-        }
-      };
     }
+
+    return () => {
+      if (navigationTimerRef.current) {
+        clearTimeout(navigationTimerRef.current);
+        navigationTimerRef.current = null;
+      }
+    };
   }, [rideData?.status, emit, id, cleanupAndNavigateHome]);
 
   return (
@@ -537,7 +545,7 @@ const LiveRide = () => {
           snapPoints={snapPoints}
           onChange={handleSheetChanges}
         >
-          <BottomSheetScrollView contentContainerStyle={rideStyles?.container}>
+          <BottomSheetScrollView contentContainerStyle={{ backgroundColor: '#fff', paddingBottom: 40, flexGrow: 1 }}>
             {rideData?.status === "SEARCHING_FOR_RIDER" ? (
               <SearchingRideSheet item={rideData} />
             ) : rideData?.status === "COMPLETED" ? (

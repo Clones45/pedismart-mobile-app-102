@@ -11,7 +11,6 @@ import RiderHeader from "@/components/rider/RiderHeader";
 import { riderStyles } from "@/styles/riderStyles";
 import CustomText from "@/components/shared/CustomText";
 import RiderRidesItem from "@/components/rider/RiderRidesItem";
-import OtpDisplayModal from "@/components/rider/OtpDisplayModal";
 import axios from "axios";
 import { REFRESH_INTERVALS } from "@/config/constants";
 import { BASE_URL } from "@/service/config";
@@ -29,7 +28,6 @@ const RiderHome = () => {
 
   // State management
   const [rideOffers, setRideOffers] = useState<any[]>([]);
-  const [showOtpModal, setShowOtpModal] = useState(false);
   const [acceptedRide, setAcceptedRide] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [lastRefreshTime, setLastRefreshTime] = useState<Date | null>(null);
@@ -116,13 +114,18 @@ const RiderHome = () => {
   // Location tracking setup
   useEffect(() => {
     let locationsSubscription: any;
+    let isCancelled = false;
     
     const startLocationUpdates = async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
+        if (isCancelled) return;
+
         if (status === "granted") {
           // Check if location services are enabled
           const isLocationEnabled = await Location.hasServicesEnabledAsync();
+          if (isCancelled) return;
+
           if (!isLocationEnabled) {
             console.log('Location services not enabled, using fallback location');
             const fallbackLocation = {
@@ -140,7 +143,7 @@ const RiderHome = () => {
             return;
           }
 
-          locationsSubscription = await Location.watchPositionAsync(
+          const subscription = await Location.watchPositionAsync(
             {
               accuracy: Location.Accuracy.High,
               timeInterval: 10000,
@@ -168,6 +171,12 @@ const RiderHome = () => {
               }
             }
           );
+
+          if (isCancelled) {
+            subscription.remove();
+          } else {
+            locationsSubscription = subscription;
+          }
         } else {
           console.log('Location permission denied, using fallback location');
           // Use fallback location for Digos City
@@ -186,6 +195,7 @@ const RiderHome = () => {
         }
       } catch (error) {
         console.log('Error with location services, using fallback:', error);
+        if (isCancelled) return;
         // Use fallback location for Digos City
         const fallbackLocation = {
           latitude: 6.7499,
@@ -207,6 +217,7 @@ const RiderHome = () => {
     }
 
     return () => {
+      isCancelled = true;
       if (locationsSubscription && typeof locationsSubscription.remove === 'function') {
         locationsSubscription.remove();
       }
@@ -447,10 +458,12 @@ const RiderHome = () => {
           console.log(`🗑️ Removing accepted ride ${rideData} from offers list`);
           removeRide(rideData);
         } else if (rideData && rideData._id) {
-          console.log(`🎫 Showing OTP modal for ride ${rideData._id}, OTP: ${rideData.otp}`);
-          setAcceptedRide(rideData);
-          setShowOtpModal(true);
+          console.log(`🎫 Navigating to live ride ${rideData._id}`);
           removeRide(rideData._id);
+          router.push({
+            pathname: "/rider/liveride",
+            params: { id: rideData._id }
+          });
         } else {
           console.log("⚠️ Received invalid ride acceptance data");
         }
@@ -623,15 +636,6 @@ const RiderHome = () => {
         }
       />
 
-      <OtpDisplayModal
-        visible={showOtpModal}
-        onClose={() => {
-          setShowOtpModal(false);
-          setAcceptedRide(null);
-        }}
-        otp={acceptedRide?.otp || ""}
-        rideId={acceptedRide?._id || ""}
-      />
 
       {/* Floating Chat Button */}
       <TouchableOpacity

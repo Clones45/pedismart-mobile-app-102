@@ -54,16 +54,24 @@ export default function LocationSelection() {
     drop
   );
 
-  // Sync resolved addresses back to state when they change
+  // Add a one-time sync for Plus Codes or Live Location
   useEffect(() => {
-    if (resolvedPickupAddress && resolvedPickupAddress !== pickup && resolvedPickupAddress !== "Getting address...") {
-      setPickup(resolvedPickupAddress);
+    if (resolvedPickupAddress && resolvedPickupAddress !== "Getting address...") {
+      const isPlus = pickup && pickup.includes('+');
+      const isLive = pickup === 'Live Location';
+      if (isPlus || isLive) {
+        setPickup(resolvedPickupAddress);
+      }
     }
   }, [resolvedPickupAddress]);
 
   useEffect(() => {
-    if (resolvedDropAddress && resolvedDropAddress !== drop && resolvedDropAddress !== "Getting address...") {
-      setDrop(resolvedDropAddress);
+    if (resolvedDropAddress && resolvedDropAddress !== "Getting address...") {
+      const isPlus = drop && drop.includes('+');
+      const isLive = drop === 'Live Location';
+      if (isPlus || isLive) {
+        setDrop(resolvedDropAddress);
+      }
     }
   }, [resolvedDropAddress]);
 
